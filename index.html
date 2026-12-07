@@ -354,7 +354,7 @@ body.lock #toast{top:calc(env(safe-area-inset-top) + 12px);bottom:auto;transform
 <div id="printArea" aria-hidden="true"></div>
 <script>'use strict';
 /* ====== Campo · Reforestación — núcleo (datos locales, sin servidor) ====== */
-const APP_VER='1.0.0';
+const APP_VER='1.1.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -406,7 +406,7 @@ const TIPOS=['lote','entrega','censo','repo','perdida','parcela','pplanta','insu
 let D={},BYID=new Map(),CALC=null;
 function resetMem(){D={};TIPOS.forEach(t=>D[t]=[]);BYID=new Map();CALC=null}
 resetMem();
-async function loadData(){const all=await IDB.all('recs');resetMem();all.forEach(r=>{(D[r.t]||(D[r.t]=[])).push(r);BYID.set(r.id,r)})}
+async function loadData(){const all=await IDB.all('recs');resetMem();all.forEach(r=>{if(r.t==='lote'&&!r.pols){r.pols=r.ver&&r.ver.length?[r.ver]:[[]];delete r.ver}(D[r.t]||(D[r.t]=[])).push(r);BYID.set(r.id,r)})}
 function failSave(e){console.error(e);toast('No se pudo guardar en el teléfono: '+(e&&e.message||e),true)}
 async function save(r){r.up=Date.now();if(!r.ts)r.ts=r.up;if(!r.by&&SET.nombre)r.by=SET.nombre;
   await IDB.put('recs',r);
@@ -723,8 +723,9 @@ const insCfg=k=>CFG.insumos.find(i=>i.k===k);
 const dayN=s=>dd(CFG.proyecto.firma,s);
 const zonasCenso=()=>CFG.zonas.filter(z=>z.censo).map(z=>z.id);
 const loteTot=l=>SPC().reduce((s,k)=>s+(+((l.sp||{})[k])||0),0);
-const loteArea=l=>l.areaMan?(+l.areaMan||0):polyArea((l.ver||[]).map(v=>[v.x,v.y]));
-const loteCentro=l=>{const v=(l.ver||[]).map(p=>[p.x,p.y]);return v.length?centroid(v):null};
+const lPols=l=>(l.pols||(l.ver?[l.ver]:[])).filter(p=>p&&p.length),lPolsOk=l=>lPols(l).filter(p=>p.length>2),lVerts=l=>lPols(l).flat(),ringXY=p=>p.map(v=>[v.x,v.y]);
+const loteArea=l=>l.areaMan?(+l.areaMan||0):sum(lPolsOk(l),p=>polyArea(ringXY(p)));
+const loteCentro=l=>{let A=0,cx=0,cy=0;lPolsOk(l).forEach(p=>{const a=polyArea(ringXY(p)),c=centroid(ringXY(p));if(a&&c){A+=a;cx+=c[0]*a;cy+=c[1]*a}});if(A)return [cx/A,cy/A];const v=lVerts(l);return v.length?centroid(ringXY(v)):null};
 const needRepo=p=>p.cl==='3'||p.cl==='4'||p.cl==='F';
 const CLS={'1':'Sano','2':'Afectado leve','3':'Afectado severo','4':'Muerto','F':'Faltante','R':'Regeneración natural'};
 const persona=id=>BYID.get(id);
@@ -864,10 +865,11 @@ function nlSet_zona(v){NL.zona=v;NL.ent=entDefault(v,NL.fecha);NL.marco=zoneOf(v
 function nlSet_ent(v,b){NL.ent=v;chipToggle(b)}function nlSet_marco(v,b){NL.marco=v;chipToggle(b)}function nlSet_resp(v,b){NL.resp=NL.resp===v?'':v;reSheet('nl')}
 function nextCod(z,k){const t=k==='L'?D.lote:k==='C'?D.censo:k==='R'?D.repo:D.parcela;const n=Math.max(0,...t.filter(x=>x.zona===z).map(x=>x.num||0))+1;return k==='L'?z+'-L'+p2(n):k==='C'?z+'-C-'+String(n).padStart(4,'0'):k==='R'?z+'-R-'+String(n).padStart(3,'0'):z+'-P'+p2(n)}
 async function crearLote(){const f=val('nlF')||NL.fecha,n=Math.max(0,...D.lote.filter(x=>x.zona===NL.zona).map(x=>x.num||0))+1;
-  const l={id:nid(),t:'lote',zona:NL.zona,num:n,cod:NL.zona+'-L'+p2(n),fecha:f,ent:NL.ent,marco:NL.marco,resp:NL.resp,sp:{},bal:0,hoyos:[],ver:[],estado:'abierto',obs:''};
+  const l={id:nid(),t:'lote',zona:NL.zona,num:n,cod:NL.zona+'-L'+p2(n),fecha:f,ent:NL.ent,marco:NL.marco,resp:NL.resp,sp:{},bal:0,hoyos:[],pols:[[]],estado:'abierto',obs:''};
   await save(l);closeSheet('nl');render();setTimeout(()=>openLote(l.id),250);toast('Lote '+l.cod+' creado')}
 let LID=null;
-function openLote(id){LID=id;sheet('lote',loteH,{onClose:()=>{GPS.off(lotGps);render()}});GPS.on(lotGps)}
+let LPA=0;
+function openLote(id){LID=id;LPA=0;sheet('lote',loteH,{onClose:()=>{GPS.off(lotGps);render()}});GPS.on(lotGps)}
 function lotGps(){const e=$('lotGps');if(e)e.outerHTML=gpsChip('lotGps')}
 const L0=()=>BYID.get(LID);
 function loteH(){const l=L0();if(!l)return head('Lote');const c=calc(),z=zoneOf(l.zona),t=loteTot(l),a=loteArea(l),nf3=loteFotos(l),hy=(l.hoyos||[]).length,hr=hoyReq(l),cerr=l.estado==='cerrado',b=c.ent[l.ent];
@@ -891,12 +893,13 @@ function loteH(){const l=L0();if(!l)return head('Lote');const c=calc(),z=zoneOf(
   h+=(l.hoyos||[]).map((x,i)=>'<div class="item"><div><b>'+x.l+' × '+x.a+' × '+x.p+' cm</b>'+(x.l<40||x.a<40||x.p<40?' <span class="chip r">bajo el mínimo</span>':'')+'</div><div class="acts"><button class="btn sm red" onclick="delHoyo('+i+')" aria-label="Quitar">'+ic('trash',1)+'</button></div></div>').join('');
   h+='<div class="fg" style="grid-template-columns:repeat(3,minmax(0,1fr))">'+fld('hL','Largo (cm)','',{mode:'numeric'})+fld('hA','Ancho (cm)','',{mode:'numeric'})+fld('hP','Profundidad','',{mode:'numeric'})+'</div><div class="ma l"><button class="btn sm" onclick="addHoyo()">'+ic('ruler')+'Agregar medición</button></div>';
   /* ubicación */
-  const ver=l.ver||[],zc=zonaCheck(l);
-  h+='<div class="sech">Polígono del lote <small>'+ver.length+' vértices'+(a>0?' · '+nf(a)+' m²':'')+'</small></div>';
-  h+='<div class="mut" style="margin-bottom:6px">'+gpsChip('lotGps')+' Camina el borde y marca cada esquina; o importa las coordenadas del GNSS.</div>';
+  const P=lotP(l),act=P[LPA],zc=zonaCheck(l),nOk=P.filter(p=>p.length>2).length;
+  h+='<div class="sech">Polígonos del lote <small>'+nOk+(nOk===1?' polígono':' polígonos')+(a>0?' · '+nf(a)+' m²':'')+'</small></div>';
+  h+='<div class="mut" style="margin-bottom:6px">'+gpsChip('lotGps')+' Camina el borde y marca cada esquina. Si el lote tiene áreas separadas, agrega un polígono para cada una.</div>';
+  h+='<div class="chips" style="margin-bottom:8px">'+P.map((p,i)=>'<button type="button" class="chip-b'+(i===LPA?' on':'')+'" onclick="polSel('+i+')">P'+(i+1)+' · '+p.length+' v'+(p.length>2?' · '+nf(polyArea(ringXY(p)))+' m²':'')+'</button>').join('')+'<button type="button" class="chip-b" onclick="polAdd()">+ Polígono</button></div>';
   if(zc)h+='<div class="prev '+zc[0]+'">'+zc[1]+'</div>';
   h+=mapSvg({lote:l,h:220});
-  h+='<div class="ma l"><button class="btn primary sm" onclick="addVert()">'+ic('pin')+'Marcar esquina</button><button class="btn sm" onclick="delVert()" '+(ver.length?'':'disabled')+'>Quitar última</button><button class="btn sm" onclick="vertCSV()">Importar CSV</button><button class="btn sm" onclick="areaMan()">Área manual</button></div>';
+  h+='<div class="ma l"><button class="btn primary sm" onclick="addVert()">'+ic('pin')+'Marcar esquina</button><button class="btn sm" onclick="delVert()" '+(act.length?'':'disabled')+'>Quitar última</button><button class="btn sm" onclick="vertCSV()">Importar CSV</button>'+(P.length>1||act.length?'<button class="btn sm" onclick="polDel()">Borrar P'+(LPA+1)+'</button>':'')+'<button class="btn sm" onclick="areaMan()">Área manual</button></div>';
   if(l.areaMan)h+='<div class="mut">Superficie ingresada a mano: '+nf(+l.areaMan)+' m².</div>';
   /* fotos */
   const F=fotosDe(l.id),moms=['Inicio','Durante','Final'];
@@ -905,11 +908,12 @@ function loteH(){const l=L0();if(!l)return head('Lote');const c=calc(),z=zoneOf(
   h+='<div class="fg" style="margin-top:12px">'+fld('lO','Observaciones',l.obs,{area:1,full:1,on:"lotObs(this.value)"})+'</div>';
   h+='<div class="dfoot"><button class="btn" onclick="closeTop()">Listo</button>'+(cerr?'':'<button class="btn leaf" onclick="lotEstado(\'cerrado\')">'+ic('check')+'Cerrar lote</button>')+'</div>';
   return h}
-function zonaCheck(l){const v=(l.ver||[]);if(!GEO||!GEO.zonas||!v.length)return null;const ce=v.length>2?centroid(v.map(p=>[p.x,p.y])):[v[v.length-1].x,v[v.length-1].y];
-  const zin=GEO.zonas.find(z=>pipPoly(ce[0],ce[1],z.rings));const bq=(GEO.bosque||[]).some(b=>pipPoly(ce[0],ce[1],b.rings));
-  if(bq)return ['bad','El lote cae sobre el bosque existente (restauración pasiva). Revisa la ubicación.'];
-  if(!zin)return ['bad','El lote cae fuera de las zonas de intervención.'];
-  if(zin.id!==l.zona)return ['bad','Este lote está dentro de la '+zN(zin.id)+', no de la '+zN(l.zona)+'.'];
+function zonaCheck(l){const P=lPols(l);if(!GEO||!GEO.zonas||!P.length)return null;
+  for(let i=0;i<P.length;i++){const p=P[i],ce=p.length>2?centroid(ringXY(p)):[p[p.length-1].x,p[p.length-1].y],nm=P.length>1?'El polígono P'+(i+1):'El lote';
+    const zin=GEO.zonas.find(z=>pipPoly(ce[0],ce[1],z.rings));const bq=(GEO.bosque||[]).some(b=>pipPoly(ce[0],ce[1],b.rings));
+    if(bq)return ['bad',nm+' cae sobre el bosque existente (restauración pasiva). Revisa la ubicación.'];
+    if(!zin)return ['bad',nm+' cae fuera de las zonas de intervención.'];
+    if(zin.id!==l.zona)return ['bad',nm+' está dentro de la '+zN(zin.id)+', no de la '+zN(l.zona)+'.']}
   return ['','Ubicación dentro de la '+zN(l.zona)+'.']}
 const lotSave=()=>{const l=L0();if(!l)return;saveQ(l).then(flashSaved)};
 function lotSet(k,v){const l=L0();if(!l)return;l[k]=v;lotSave();if(k!=='obs')reSheet('lote')}
@@ -921,11 +925,19 @@ function addHoyo(){const x={l:int(val('hL')),a:int(val('hA')),p:int(val('hP'))};
 function delHoyo(i){const l=L0();l.hoyos.splice(i,1);lotSave();reSheet('lote')}
 async function addVert(){const g=await GPS.get(8000);if(!g)return toast('No hay señal GPS. Revisa el permiso de ubicación.',true);
   if(g.acc>15&&!(await confirmA('Precisión baja: ±'+Math.round(g.acc)+' m','Espera unos segundos al aire libre para mejorarla, o agrégala igual.','Agregar igual')))return;
-  const l=L0();l.ver=[...(l.ver||[]),{x:r2(g.x),y:r2(g.y),lat:g.lat,lon:g.lon,acc:Math.round(g.acc),ts:Date.now()}];lotSave();reSheet('lote');toast('Esquina '+l.ver.length+' marcada (±'+Math.round(g.acc)+' m)')}
-function delVert(){const l=L0();(l.ver||[]).pop();lotSave();reSheet('lote')}
+  const l=L0(),P=lotP(l);P[LPA]=[...P[LPA],{x:r2(g.x),y:r2(g.y),lat:g.lat,lon:g.lon,acc:Math.round(g.acc),ts:Date.now()}];lotSave();reSheet('lote');toast((P.length>1?'P'+(LPA+1)+': e':'E')+'squina '+P[LPA].length+' marcada (±'+Math.round(g.acc)+' m)')}
+function lotP(l){if(!l.pols){l.pols=l.ver&&l.ver.length?[l.ver]:[[]];delete l.ver}if(!l.pols.length)l.pols.push([]);if(LPA>=l.pols.length)LPA=l.pols.length-1;return l.pols}
+function delVert(){const l=L0();lotP(l)[LPA].pop();lotSave();reSheet('lote')}
+function polSel(i){LPA=i;reSheet('lote')}
+function polAdd(){const l=L0(),P=lotP(l);if(!P[P.length-1].length){LPA=P.length-1;reSheet('lote');return toast('Marca las esquinas del polígono P'+P.length)}P.push([]);LPA=P.length-1;lotSave();reSheet('lote');toast('Polígono P'+P.length+' listo: marca sus esquinas')}
+async function polDel(){const l=L0(),P=lotP(l),i=LPA,old=P[i];if(old.length&&!(await confirmA('¿Borrar el polígono P'+(i+1)+'?',old.length+' vértices'+(old.length>2?' · '+nf(polyArea(ringXY(old)))+' m²':''),'Borrar',true)))return;
+  P.splice(i,1);if(!P.length)P.push([]);LPA=Math.max(0,Math.min(i,P.length-1));lotSave();reSheet('lote');
+  toastUndo('Polígono P'+(i+1)+' borrado',()=>{const Q=lotP(l);if(Q.length===1&&!Q[0].length)Q.length=0;Q.splice(i,0,old);LPA=i;lotSave();if(isOpen('lote'))reSheet('lote')})}
 function parseCoords(txt){const out=[];String(txt).split(/\r?\n/).forEach(line=>{const n=(line.match(/-?\d+(?:[.,]\d+)?/g)||[]).map(s=>Number(s.replace(',','.')));const E=n.find(v=>v>100000&&v<1000000),N=n.find(v=>v>9000000&&v<10000000);if(E&&N)out.push({x:r2(E),y:r2(N)})});return out}
-async function vertCSV(){const t=await ask({title:'Importar coordenadas',body:'Pega una línea por vértice con Este y Norte en UTM 17S (por ejemplo del GNSS Spectra). Se aceptan comas, punto y coma o espacios.',html:'<div class="field" style="margin-top:12px"><textarea id="csvIn" placeholder="776310.25, 9963690.10&#10;776335.80, 9963702.40"></textarea></div>',ok:'Usar estos vértices',read:()=>$('csvIn').value,validate:v=>parseCoords(v).length>=3?'':'Se necesitan al menos 3 vértices con Este (6 dígitos) y Norte (7 dígitos).'});
-  if(t===null)return;const l=L0();l.ver=parseCoords(t).map(p=>({...p,acc:null,src:'csv'}));lotSave();reSheet('lote');toast(l.ver.length+' vértices importados')}
+const coordGroups=t=>String(t).split(/\r?\n[ \t]*\r?\n/).map(parseCoords).filter(g=>g.length);
+async function vertCSV(){const t=await ask({title:'Importar coordenadas',body:'Pega una línea por vértice con Este y Norte en UTM 17S (por ejemplo del GNSS Spectra). Se aceptan comas, punto y coma o espacios. Si son varios polígonos, sepáralos con una línea en blanco.',html:'<div class="field" style="margin-top:12px"><textarea id="csvIn" placeholder="776310.25, 9963690.10&#10;776335.80, 9963702.40&#10;776341.10, 9963671.95&#10;&#10;776402.30, 9963655.20&#10;…"></textarea></div>',ok:'Importar',read:()=>$('csvIn').value,validate:v=>{const G=coordGroups(v);return G.length&&G.every(g=>g.length>=3)?'':'Cada polígono necesita al menos 3 vértices con Este (6 dígitos) y Norte (7 dígitos).'}});
+  if(t===null)return;const l=L0(),P=lotP(l),G=coordGroups(t).map(g=>g.map(p=>({...p,acc:null,src:'csv'})));
+  G.forEach((g,i)=>{if(i===0&&!P[LPA].length)P[LPA]=g;else{P.push(g);LPA=P.length-1}});lotSave();reSheet('lote');toast(G.length>1?G.length+' polígonos importados':sum(G,g=>g.length)+' vértices importados en P'+(LPA+1))}
 async function areaMan(){const l=L0(),v=await ask({title:'Superficie del lote',body:'Úsala solo si no tienes el polígono. Déjala vacía para usar el polígono.',input:{label:'Superficie (m²)',value:l.areaMan||'',mode:'decimal'},ok:'Guardar'});if(v===null)return;const n=num(v);l.areaMan=n>0?r2(n):null;lotSave();reSheet('lote')}
 async function lotEstado(s){const l=L0();if(s==='cerrado'){const falta=[];if(!loteTot(l))falta.push('plantas');if(!(loteArea(l)>0))falta.push('polígono o superficie');if(loteFotos(l)<3)falta.push('fotos de inicio, durante y final');if((l.hoyos||[]).length<hoyReq(l))falta.push('mediciones de hoyos');
     if(falta.length&&!(await confirmA('¿Cerrar el lote incompleto?','Falta: <b>'+falta.join(', ')+'</b>. Podrás reabrirlo después.','Cerrar igual')))return}
@@ -1110,8 +1122,8 @@ async function sortearParcelas(only){if(!GEO||!GEO.zonas)return toast('Carga pri
   if(!only&&!(await confirmA('¿Sortear las parcelas sin instalar?','Se elige un punto de inicio al azar sobre una malla de '+CFG.parcelas.malla+' m dentro de cada zona, fuera del bosque, donde cabe la parcela de '+CFG.parcelas.ancho+' × '+CFG.parcelas.largo+' m. Si los lotes tienen polígono, se reparten entre 3 × 3 m y marco cerrado según su superficie.','Sortear')))return;
   const M=CFG.parcelas.malla,W=CFG.parcelas.ancho,Hh=CFG.parcelas.largo,used=new Set(D.parcela.filter(p=>p.obj).map(p=>p.obj.x+','+p.obj.y));let k=0;
   for(const z of CFG.zonas){const Z=GEO.zonas.find(g=>g.id===z.id);if(!Z)continue;const xs=Z.rings.flat(),x0=Math.floor(Math.min(...xs.map(p=>p[0]))/M)*M,x1=Math.max(...xs.map(p=>p[0])),y0=Math.floor(Math.min(...xs.map(p=>p[1]))/M)*M,y1=Math.max(...xs.map(p=>p[1]));
-    const inside=(x,y)=>pipPoly(x,y,Z.rings)&&!(GEO.bosque||[]).some(b=>pipPoly(x,y,b.rings));const lots=D.lote.filter(l=>l.zona===z.id&&(l.ver||[]).length>2);
-    const cand=[];for(let x=x0;x<=x1;x+=M)for(let y=y0;y<=y1;y+=M){if(inside(x,y)&&inside(x+W,y)&&inside(x+W,y+Hh)&&inside(x,y+Hh)&&inside(x+W/2,y+Hh/2)){const l=lots.find(L=>pipRing(x+W/2,y+Hh/2,L.ver.map(v=>[v.x,v.y])));if(lots.length&&!l)continue;cand.push({x,y,cerrado:l?l.marco!=='3x3':false})}}
+    const inside=(x,y)=>pipPoly(x,y,Z.rings)&&!(GEO.bosque||[]).some(b=>pipPoly(x,y,b.rings));const lots=D.lote.filter(l=>l.zona===z.id&&lPolsOk(l).length);
+    const cand=[];for(let x=x0;x<=x1;x+=M)for(let y=y0;y<=y1;y+=M){if(inside(x,y)&&inside(x+W,y)&&inside(x+W,y+Hh)&&inside(x,y+Hh)&&inside(x+W/2,y+Hh/2)){const l=lots.find(L=>lPolsOk(L).some(p=>pipRing(x+W/2,y+Hh/2,ringXY(p))));if(lots.length&&!l)continue;cand.push({x,y,cerrado:l?l.marco!=='3x3':false})}}
     for(let i=cand.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[cand[i],cand[j]]=[cand[j],cand[i]]}
     const n=CFG.parcelas.porZona[z.id];let nC=0;if(lots.length){const aC=sum(lots.filter(l=>l.marco!=='3x3'),loteArea),aT=sum(lots,loteArea);nC=aT?Math.round(n*aC/aT):0}
     for(let i=1;i<=n;i++){let p=parRec(z.id,i);if(only&&(!p||p.id!==only))continue;if(p&&(p.esq||[]).filter(Boolean).length)continue;
@@ -1356,10 +1368,10 @@ function frGo(src){closeSheet('fr');foto({mod:'dia',ref:'dia-'+selDate,cod:FR.zo
 /* ---------- Mapa (SVG sin conexión, coordenadas UTM) ---------- */
 function mapSvg(o){o=o||{};const S=[],Z=GEO&&GEO.zonas||[],B=GEO&&GEO.bosque||[],add=(x,y)=>{if(isFinite(x)&&isFinite(y))S.push([x,y])};
   const lote=o.lote,par=o.parcela;let focus=[];
-  if(lote)(lote.ver||[]).forEach(v=>focus.push([v.x,v.y]));if(par){(par.esq||[]).filter(Boolean).forEach(v=>focus.push([v.x,v.y]));if(par.obj){focus.push([par.obj.x,par.obj.y]);focus.push([par.obj.x+CFG.parcelas.ancho,par.obj.y+CFG.parcelas.largo])}}
+  if(lote)lVerts(lote).forEach(v=>focus.push([v.x,v.y]));if(par){(par.esq||[]).filter(Boolean).forEach(v=>focus.push([v.x,v.y]));if(par.obj){focus.push([par.obj.x,par.obj.y]);focus.push([par.obj.x+CFG.parcelas.ancho,par.obj.y+CFG.parcelas.largo])}}
   const g=GPS.last;
   if(lote||par){if(focus.length){focus.forEach(p=>add(p[0],p[1]))}const zz=Z.find(z=>z.id===(lote||par).zona);if(!S.length&&zz)zz.rings.forEach(r=>r.forEach(p=>add(p[0],p[1])));if(g&&(!S.length||Math.hypot(g.x-S[0][0],g.y-S[0][1])<600))add(g.x,g.y)}
-  else{Z.forEach(z=>z.rings.forEach(r=>r.forEach(p=>add(p[0],p[1]))));if(!S.length){D.lote.forEach(l=>(l.ver||[]).forEach(v=>add(v.x,v.y)));D.censo.forEach(p=>add(p.x,p.y))}}
+  else{Z.forEach(z=>z.rings.forEach(r=>r.forEach(p=>add(p[0],p[1]))));if(!S.length){D.lote.forEach(l=>lVerts(l).forEach(v=>add(v.x,v.y)));D.censo.forEach(p=>add(p.x,p.y))}}
   if(!S.length)return o.empty===false?'':'<div class="prev warn" style="margin:8px 0">Sin coordenadas todavía'+(GEO?'':'. Carga los polígonos de las zonas en la pestaña Informe para ver el mapa')+'.</div>';
   let x0=Math.min(...S.map(p=>p[0])),x1=Math.max(...S.map(p=>p[0])),y0=Math.min(...S.map(p=>p[1])),y1=Math.max(...S.map(p=>p[1]));const pad=Math.max(15,(x1-x0+y1-y0)*.08);x0-=pad;x1+=pad;y0-=pad;y1+=pad;
   const W=600,H=o.h||300,sc=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*sc)/2,oy=(H-(y1-y0)*sc)/2,X=x=>(ox+(x-x0)*sc).toFixed(1),Y=y=>(H-oy-(y-y0)*sc).toFixed(1);
@@ -1367,8 +1379,10 @@ function mapSvg(o){o=o||{};const S=[],Z=GEO&&GEO.zonas||[],B=GEO&&GEO.bosque||[]
   let s='<svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Mapa">';
   Z.forEach(z=>{s+='<path class="zn" d="'+path(z.rings)+'"/>'});B.forEach(b=>{s+='<path class="bq" d="'+path(b.rings)+'"/>'});
   if(!lote&&!par){Z.forEach(z=>{const c=centroid(z.rings[0]);if(c)s+='<text x="'+X(c[0])+'" y="'+Y(c[1])+'" text-anchor="middle">'+esc(zN(z.id))+'</text>'})}
-  D.lote.forEach(l=>{const v=(l.ver||[]);if(v.length>2){const on=lote&&l.id===lote.id;s+='<path class="lt1" d="'+path([v.map(p=>[p.x,p.y])])+'"'+(on?' style="fill:rgba(240,180,41,.55);stroke-width:2.5"':'')+'/>'}});
-  if(lote){const v=lote.ver||[];if(v.length&&v.length<3)s+='<polyline points="'+v.map(p=>X(p.x)+','+Y(p.y)).join(' ')+'" fill="none" stroke="#b5651d" stroke-width="2"/>';v.forEach((p,i)=>{s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="5" fill="#b5651d" stroke="#fff" stroke-width="1.5"/><text x="'+(+X(p.x)+8)+'" y="'+(+Y(p.y)-6)+'">'+(i+1)+'</text>'})}
+  D.lote.forEach(l=>{const R=lPolsOk(l).map(ringXY);if(R.length){const on=lote&&l.id===lote.id;s+='<path class="lt1" d="'+path(R)+'"'+(on?' style="fill:rgba(240,180,41,.55);stroke-width:2.5"':'')+'/>'}});
+  if(lote){const P=lote.pols||(lote.ver?[lote.ver]:[]),ai=typeof LPA==='number'?LPA:0;P.forEach((v,pi)=>{const on=pi===ai;if(v.length&&v.length<3)s+='<polyline points="'+v.map(p=>X(p.x)+','+Y(p.y)).join(' ')+'" fill="none" stroke="#b5651d" stroke-width="2"/>';
+    if(v.length>2&&P.length>1&&!on){const c=centroid(ringXY(v));s+='<text x="'+X(c[0])+'" y="'+Y(c[1])+'" text-anchor="middle" style="font-weight:800">P'+(pi+1)+'</text>'}
+    v.forEach((p,i)=>{s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="'+(on?5:3)+'" fill="'+(on?'#b5651d':'#8a7a66')+'" stroke="#fff" stroke-width="1.5"/>'+(on?'<text x="'+(+X(p.x)+8)+'" y="'+(+Y(p.y)-6)+'">'+(i+1)+'</text>':'')})})}
   if(o.censo!==false&&!lote&&!par)D.censo.forEach(p=>{if(p.x)s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="2.5" fill="'+({'1':'#2f8a5f','2':'#8aa63a','3':'#d98a1c','4':'#8a3a26','F':'#6f675f','R':'#2a7fa8'}[p.cl])+'"/>'});
   D.parcela.forEach(p=>{const e=(p.esq||[]).filter(Boolean);if(e.length>2)s+='<path class="pc" d="'+path([orderRing(e.map(v=>[v.x,v.y]))])+'"/>';else if(p.obj)s+='<rect class="pc" x="'+X(p.obj.x)+'" y="'+Y(p.obj.y+CFG.parcelas.largo)+'" width="'+(CFG.parcelas.ancho*sc).toFixed(1)+'" height="'+(CFG.parcelas.largo*sc).toFixed(1)+'" stroke-dasharray="4 3"/>'});
   if(par)(par.esq||[]).forEach((v,i)=>{if(v)s+='<circle cx="'+X(v.x)+'" cy="'+Y(v.y)+'" r="5" fill="#2a7fa8" stroke="#fff" stroke-width="1.5"/><text x="'+(+X(v.x)+8)+'" y="'+(+Y(v.y)-6)+'">'+(i+1)+'</text>'});
@@ -1487,8 +1501,8 @@ function exportXlsx(){runExp('Preparando el Excel',async()=>{const c=calc(),SP=S
   S.push({name:'Entregas',cols:[col('Entrega',10),col('Fecha',12),col('Hora',8),col('Guía de remisión',18),col('Placa',10),col('Especie',16),col('Previstas',10,0),col('Llegaron',10,0),col('Rechazadas',11,0),col('Repuestas',10,0),col('Conformes',11,0),col('Altura prom. (cm)',12,1),col('Reserva 2024',11,0),col('Firmada',9)],
     rows:ents.flatMap(a=>{const pl=entPlan(a.n),ks=pl?Object.keys(pl.comp):SP.filter(k=>(a.sp||{})[k]);return ks.map(k=>{const s=(a.sp||{})[k]||{};return [String(a.n),dmy(a.fecha),a.hora||'',a.guia||'',a.placa||'',spN(k),pl?pl.comp[k]:null,+s.lleg||0,+s.rech||0,+s.rep||0,(+s.lleg||0)-(+s.rech||0)+(+s.rep||0),+s.alt||null,+((a.res||{})[k])||null,a.fV&&a.fC?'Sí':'No']})})});
   const L=D.lote.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)||a.cod.localeCompare(b.cod));
-  S.push({name:'Lotes',cols:[col('Código',10),col('Zona',8),col('Fecha',11),col('Entrega',8,0),col('Marco',14),col('Plantas',9,0),...SP.map(k=>col(spN(k),10,0)),col('Balizas',9,0),col('Hoyos medidos',9,0),col('Hoyo prom. (cm)',14),col('Superficie (m²)',12,1),col('Este (centro)',13,2),col('Norte (centro)',13,2),...CFG.insumos.filter(i=>i.k!=='baliza').map(i=>col(i.n+' ('+i.u+')',13,2)),col('Responsable',18),col('Estado',9),col('Fotos',7,0),col('Observaciones',30)],
-    rows:L.map(l=>{const t=loteTot(l),ce=loteCentro(l),H=l.hoyos||[],av=k=>H.length?Math.round(sum(H,x=>x[k])/H.length):'';return [l.cod,l.zona,dmy(l.fecha),l.ent,marcoN(l.marco),t,...SP.map(k=>+((l.sp||{})[k])||0),+l.bal||0,H.length,H.length?av('l')+' × '+av('a')+' × '+av('p'):'',r2(loteArea(l))||null,ce?r2(ce[0]):null,ce?r2(ce[1]):null,...CFG.insumos.filter(i=>i.k!=='baliza').map(i=>r2(t*(i.du==='g'?i.dosis/1000:i.dosis))),perN(l.resp),l.estado==='cerrado'?'Cerrado':'Abierto',fc(l.id).length,l.obs||'']})});
+  S.push({name:'Lotes',cols:[col('Código',10),col('Zona',8),col('Fecha',11),col('Entrega',8,0),col('Marco',14),col('Plantas',9,0),...SP.map(k=>col(spN(k),10,0)),col('Balizas',9,0),col('Hoyos medidos',9,0),col('Hoyo prom. (cm)',14),col('Superficie (m²)',12,1),col('Polígonos',9,0),col('Este (centro)',13,2),col('Norte (centro)',13,2),...CFG.insumos.filter(i=>i.k!=='baliza').map(i=>col(i.n+' ('+i.u+')',13,2)),col('Responsable',18),col('Estado',9),col('Fotos',7,0),col('Observaciones',30)],
+    rows:L.map(l=>{const t=loteTot(l),ce=loteCentro(l),H=l.hoyos||[],av=k=>H.length?Math.round(sum(H,x=>x[k])/H.length):'';return [l.cod,l.zona,dmy(l.fecha),l.ent,marcoN(l.marco),t,...SP.map(k=>+((l.sp||{})[k])||0),+l.bal||0,H.length,H.length?av('l')+' × '+av('a')+' × '+av('p'):'',r2(loteArea(l))||null,lPolsOk(l).length,ce?r2(ce[0]):null,ce?r2(ce[1]):null,...CFG.insumos.filter(i=>i.k!=='baliza').map(i=>r2(t*(i.du==='g'?i.dosis/1000:i.dosis))),perN(l.resp),l.estado==='cerrado'?'Cerrado':'Abierto',fc(l.id).length,l.obs||'']})});
   const t17=[];L.forEach(l=>SP.forEach(k=>{const v=+((l.sp||{})[k])||0;if(v)t17.push([l.cod,'Nuevo',spN(k),v,dmy(l.fecha),(loteArea(l)?nf(loteArea(l))+' m²':'')+(loteCentro(l)?' · '+Math.round(loteCentro(l)[0])+' E '+Math.round(loteCentro(l)[1])+' N':''),insTxt(v),perN(l.resp),fc(l.id).length])}));
   D.repo.slice().sort((a,b)=>a.cod.localeCompare(b.cod)).forEach(r=>t17.push([r.cod,'Reposición 2024',spN(r.sp),1,dmy(r.fecha),r.x?Math.round(r.x)+' E '+Math.round(r.y)+' N':'',insTxt(1),'',fc(r.id).length]));
   S.push({name:'Tabla17',cols:[col('Código zona/lote',16),col('Tipo de sitio',16),col('Especie',16),col('Cantidad plantada',11,0),col('Fecha',11),col('Coordenadas / superficie',30),col('Insumos aplicados',46),col('Responsable',18),col('Fotos',7,0)],rows:t17});
@@ -1523,11 +1537,11 @@ const insTxt=n=>CFG.insumos.filter(i=>i.k!=='baliza').map(i=>{const q=n*(i.du===
 
 /* ---------- Shapefiles ---------- */
 function exportShp(){runExp('Preparando los shapefiles',async()=>{const z=new ZipW(),prj=(GEO&&GEO.prj)||PRJ_UTM17S,SP=SPC(),c=calc();
-  const LP=D.lote.filter(l=>(l.ver||[]).length>2),LS=D.lote.filter(l=>(l.ver||[]).length<=2);
-  const fL=[{n:'CODIGO',t:'C',l:12},{n:'ZONA',t:'C',l:4},{n:'FECHA',t:'D'},{n:'ENTREGA',t:'N',l:2},{n:'MARCO',t:'C',l:8},{n:'TIPO',t:'C',l:16},{n:'PLANTAS',t:'N',l:7},...SP.map(k=>({n:k,t:'N',l:6})),{n:'BALIZAS',t:'N',l:7},{n:'AREA_M2',t:'N',l:12,d:2},{n:'RESP',t:'C',l:40},{n:'ESTADO',t:'C',l:10},{n:'OBS',t:'C',l:120}];
-  const pL=l=>({CODIGO:l.cod,ZONA:l.zona,FECHA:l.fecha,ENTREGA:l.ent,MARCO:l.marco,TIPO:'Nuevo',PLANTAS:loteTot(l),...Object.fromEntries(SP.map(k=>[k,+((l.sp||{})[k])||0])),BALIZAS:+l.bal||0,AREA_M2:r2(loteArea(l)),RESP:perN(l.resp),ESTADO:l.estado==='cerrado'?'Cerrado':'Abierto',OBS:l.obs||''});
-  await addLayer(z,'07_Lotes_Plantacion',5,LP.map(l=>({rings:[l.ver.map(v=>[v.x,v.y])],p:pL(l)})),fL,prj);
-  const LSv=LS.filter(l=>(l.ver||[]).length);if(LSv.length)await addLayer(z,'07b_Lotes_sin_poligono',1,LSv.map(l=>({pt:[l.ver[0].x,l.ver[0].y],p:pL(l)})),fL,prj);
+  const LP=D.lote.filter(l=>lPolsOk(l).length),LS=D.lote.filter(l=>!lPolsOk(l).length);
+  const fL=[{n:'CODIGO',t:'C',l:12},{n:'ZONA',t:'C',l:4},{n:'FECHA',t:'D'},{n:'ENTREGA',t:'N',l:2},{n:'MARCO',t:'C',l:8},{n:'TIPO',t:'C',l:16},{n:'PLANTAS',t:'N',l:7},...SP.map(k=>({n:k,t:'N',l:6})),{n:'BALIZAS',t:'N',l:7},{n:'AREA_M2',t:'N',l:12,d:2},{n:'POLIGONOS',t:'N',l:3},{n:'RESP',t:'C',l:40},{n:'ESTADO',t:'C',l:10},{n:'OBS',t:'C',l:120}];
+  const pL=l=>({CODIGO:l.cod,ZONA:l.zona,FECHA:l.fecha,ENTREGA:l.ent,MARCO:l.marco,TIPO:'Nuevo',PLANTAS:loteTot(l),...Object.fromEntries(SP.map(k=>[k,+((l.sp||{})[k])||0])),BALIZAS:+l.bal||0,AREA_M2:r2(loteArea(l)),POLIGONOS:lPolsOk(l).length,RESP:perN(l.resp),ESTADO:l.estado==='cerrado'?'Cerrado':'Abierto',OBS:l.obs||''});
+  await addLayer(z,'07_Lotes_Plantacion',5,LP.map(l=>({rings:lPolsOk(l).map(ringXY),p:pL(l)})),fL,prj);
+  const LSv=LS.filter(l=>lVerts(l).length);if(LSv.length)await addLayer(z,'07b_Lotes_sin_poligono',1,LSv.map(l=>({pt:[lVerts(l)[0].x,lVerts(l)[0].y],p:pL(l)})),fL,prj);
   const CP=D.censo.filter(p=>p.x);await addLayer(z,'08_Censo_2024',1,CP.map(p=>({pt:[p.x,p.y],p:{CODIGO:p.cod,ZONA:p.zona,SECTOR:p.sector||'',ESPECIE:p.sp,CLASE:p.cl,CONDIC:CLS[p.cl],ALT_CM:p.alt||null,PREC_M:p.acc||null,FECHA:p.fecha,REPONER:needRepo(p)?'Si':'No',REPLANT:(c.byCenso.get(p.id)||{}).cod||''}})),[{n:'CODIGO',t:'C',l:14},{n:'ZONA',t:'C',l:4},{n:'SECTOR',t:'C',l:40},{n:'ESPECIE',t:'C',l:20},{n:'CLASE',t:'C',l:2},{n:'CONDIC',t:'C',l:24},{n:'ALT_CM',t:'N',l:6},{n:'PREC_M',t:'N',l:5},{n:'FECHA',t:'D'},{n:'REPONER',t:'C',l:2},{n:'REPLANT',t:'C',l:14}],prj);
   const RP=D.repo.filter(r=>r.x);await addLayer(z,'09_Reposicion_2024',1,RP.map(r=>({pt:[r.x,r.y],p:{CODIGO:r.cod,ZONA:r.zona,CENSO:(BYID.get(r.censo)||{}).cod||'',ESPECIE:spN(r.sp),ENTREGA:r.ent,FECHA:r.fecha,PREC_M:r.acc||null}})),[{n:'CODIGO',t:'C',l:14},{n:'ZONA',t:'C',l:4},{n:'CENSO',t:'C',l:14},{n:'ESPECIE',t:'C',l:20},{n:'ENTREGA',t:'N',l:2},{n:'FECHA',t:'D'},{n:'PREC_M',t:'N',l:5}],prj);
   const PP=c.par.filter(x=>x.esq>=3);await addLayer(z,'10_Parcelas_T0',5,PP.map(x=>{const p=x.p,V=x.pl.filter(q=>q.cond!=='M'&&q.alt!=null),Dd=x.pl.filter(q=>q.cond!=='M'&&q.dia!=null);return {rings:[orderRing(p.esq.filter(Boolean).map(v=>[v.x,v.y]))],p:{CODIGO:p.cod,ZONA:p.zona,MARCO:p.marco,FECHA:p.fecha,PLANTAS:x.n,ALT_MED:V.length?r2(sum(V,q=>q.alt)/V.length):null,DIAM_MED:Dd.length?r2(sum(Dd,q=>q.dia)/Dd.length):null,SANOS_PCT:x.n?pct(x.pl.filter(q=>q.cl==='1').length,x.n):null,COBERT_PCT:cobertura(p)}}}),[{n:'CODIGO',t:'C',l:10},{n:'ZONA',t:'C',l:4},{n:'MARCO',t:'C',l:8},{n:'FECHA',t:'D'},{n:'PLANTAS',t:'N',l:5},{n:'ALT_MED',t:'N',l:8,d:1},{n:'DIAM_MED',t:'N',l:8,d:1},{n:'SANOS_PCT',t:'N',l:6,d:1},{n:'COBERT_PCT',t:'N',l:6,d:1}],prj);
