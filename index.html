@@ -313,6 +313,40 @@ body.lock #toast{top:calc(env(safe-area-inset-top) + 12px);bottom:auto;transform
 @media(max-width:360px){.qa{grid-template-columns:repeat(3,minmax(0,1fr))}.daysum .dn b{font-size:22px}nav.tabs button{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 #printArea{display:none}
+
+/* mapa con zoom */
+.mapw{position:relative;margin:4px 0}
+.mapw .map{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.mapw.zoom .map{cursor:move}
+.map circle,.map text{transform-box:fill-box;transform-origin:center;transform:scale(var(--k,1))}
+.map circle.acc{transform:none}
+.map text.lab{transform-box:view-box}
+.map polyline,.map rect{vector-effect:non-scaling-stroke}
+.mapc{position:absolute;top:6px;right:6px;display:flex;flex-direction:column;gap:5px}
+.mapc button{width:34px;height:34px;border-radius:10px;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 1px 4px rgba(0,0,0,.25);font-size:22px;font-weight:800;color:var(--ink);display:flex;align-items:center;justify-content:center;line-height:1}
+.mapc button svg{width:18px;height:18px}
+.mapc .mbig{font-size:18px}
+.mapsc{position:absolute;left:10px;bottom:8px;font-size:11px;font-weight:800;color:var(--ink);pointer-events:none;text-shadow:0 0 3px var(--card)}
+.mapsc i{display:block;height:5px;background:#1f2a24;border-radius:2px;margin-top:2px;box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+/* teclado que suma */
+.kp{margin-top:4px}
+.kpd{display:flex;flex-direction:column;align-items:center;width:100%;padding:10px 8px 8px;border-radius:18px;background:var(--card);box-shadow:0 1px 3px rgba(0,0,0,.12);margin-bottom:10px}
+.kpd small{font-size:13px;font-weight:700;color:var(--mut)}
+.kpd b{font-family:'Barlow Condensed',sans-serif;font-size:52px;font-weight:800;line-height:1.05;color:var(--pri)}
+.kpd b.pop{animation:kpPop .22s ease}
+@keyframes kpPop{0%{transform:scale(1)}40%{transform:scale(1.12)}100%{transform:scale(1)}}
+.kpd span{font-size:13px;color:var(--mut);min-height:18px;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.kpm{margin-bottom:10px}
+.kp.neg .kpm button.on{background:#c0392b;color:#fff}
+.kp:not(.neg) .kpm button.on{background:var(--pri);color:#fff}
+.kpg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpg button{min-height:58px;border-radius:16px;background:var(--btn);font-family:'Barlow Condensed',sans-serif;font-size:26px;font-weight:800;color:var(--ink);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.kpg button:active{transform:scale(.95);background:var(--pri);color:#fff}
+.kp.neg .kpg button:not(.kpu){color:#c0392b}
+.kp.neg .kpg button:not(.kpu):active{background:#c0392b;color:#fff}
+.kpg .kpu{display:flex;align-items:center;justify-content:center}
+.kpg .kpu svg{width:24px;height:24px}
+.kpg .kpu:disabled{opacity:.35}
 </style></head>
 <body class="loading">
 <div id="loadMsg" class="show" role="status" aria-live="polite"><div class="ld-mid">
@@ -354,7 +388,7 @@ body.lock #toast{top:calc(env(safe-area-inset-top) + 12px);bottom:auto;transform
 <div id="printArea" aria-hidden="true"></div>
 <script>'use strict';
 /* ====== Campo · Reforestación — núcleo (datos locales, sin servidor) ====== */
-const APP_VER='1.3.0';
+const APP_VER='1.4.0';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -417,7 +451,7 @@ const saveQ=r=>{CALC=null;ASIG=null;return save(r).catch(failSave)};
 async function saveSet(){await setKV('ajustes',SET)}
 
 /* ---------- Íconos ---------- */
-const IC={menu:'M4 7h16M4 12h16M4 17h16',l:'M15 5l-7 7 7 7',r:'M9 5l7 7-7 7',check:'M5 12l5 5 9-10',alert:'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
+const IC={menu:'M4 7h16M4 12h16M4 17h16',undo:'M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3',expand:'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',fit:'M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 100 8 4 4 0 000-8',l:'M15 5l-7 7 7 7',r:'M9 5l7 7-7 7',check:'M5 12l5 5 9-10',alert:'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',
  info:'M12 21a9 9 0 100-18 9 9 0 000 18zM12 11v6M12 7.5v.01',trash:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',more:'M5 12a1 1 0 102 0 1 1 0 10-2 0zM11 12a1 1 0 102 0 1 1 0 10-2 0zM17 12a1 1 0 102 0 1 1 0 10-2 0',
  x:'M6 6l12 12M18 6L6 18',edit:'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',print:'M7 9V3h10v6M7 18H4v-7h16v7h-3M7 14h10v7H7z',
  sun:'M12 4V2M12 22v-2M4.9 4.9L3.5 3.5M20.5 20.5l-1.4-1.4M4 12H2M22 12h-2M4.9 19.1l-1.4 1.4M20.5 3.5l-1.4 1.4M12 17a5 5 0 100-10 5 5 0 000 10z',
@@ -883,7 +917,26 @@ async function crearLote(){const f=val('nlF')||NL.fecha,n=Math.max(0,...D.lote.f
   const l={id:nid(),t:'lote',zona:NL.zona,num:n,cod:NL.zona+'-L'+p2(n),fecha:f,ent:NL.ent,marco:NL.marco,resp:NL.resp,sp:{},pn:[0],bal:0,hoyos:[],pols:[[]],estado:'abierto',obs:''};
   await save(l);closeSheet('nl');render();setTimeout(()=>openLote(l.id),250);toast('Lote '+l.cod+' creado')}
 let LID=null;
-let LPA=0;
+let LPA=0,KPM=1;const KPT={};let KPS=null,KPR=null;
+const kpSum=l=>{const mp=(l.pols||[]).length>1;return (mp?'P'+(LPA+1)+': '+nf(+l.pn[LPA]||0)+' · ':'')+'Lote: '+nf(loteTot(l))};
+function contH(l){const c=calc(),z=zoneOf(l.zona),b=c.ent[l.ent],fz=Math.max(0,z.plan-c.z[l.zona].est),fc=c.meta-c.est;
+  return '<b>Contrato: '+nf(c.est)+' de '+nf(c.meta)+' plantas · '+(fc>=0?'faltan '+nf(fc):'pasa por '+nf(-fc))+'</b><br>'+esc(z.n)+': '+nf(c.z[l.zona].est)+' de '+nf(z.plan)+' · faltan '+nf(fz)+(b&&b.recibida?'<br>En acopio de la entrega '+l.ent+': '+nf(b.t.A):'')}
+const kpTape=T=>T.length?T.slice(-14).map(d=>(d>0?'+':'−')+Math.abs(d)).join(' '):'Toca los números para contar';
+function kpHtml(l,mp,v){const T=KPT[l.id+':'+LPA]||[],neg=KPM<0;
+  return '<div class="kp'+(neg?' neg':'')+'"><button type="button" class="kpd" onclick="kpExact()"><small>'+(mp?'Plantas en P'+(LPA+1):'Plantas en el lote')+'</small><b id="kpV">'+nf(v)+'</b><span id="kpT">'+kpTape(T)+'</span></button>'+
+    '<div class="seg kpm"><button type="button" class="'+(neg?'':'on')+'" onclick="kpMode(1)">+ Sumar</button><button type="button" class="'+(neg?'on':'')+'" onclick="kpMode(-1)">− Restar</button></div>'+
+    '<div class="kpg">'+[1,2,3,4,5,6,7,8,9,10,20].map(n=>'<button type="button" onclick="kpAdd('+n+')">'+(neg?'−':'+')+n+'</button>').join('')+'<button type="button" class="kpu" id="kpU" onclick="kpUndo()"'+(T.length?'':' disabled')+'>'+ic('undo')+'</button></div>'+
+    '<div class="mut" style="margin-top:6px">Cada número que tocas se '+(neg?'<b>resta</b>':'<b>suma</b>')+' al total. Toca el total para escribirlo exacto.</div></div>'}
+function kpMode(m){KPM=m;reSheet('lote')}
+function kpAdd(n){const l=L0();if(!l)return;lotP(l);const o=+l.pn[LPA]||0,v=Math.max(0,o+KPM*n);if(v===o)return;l.pn[LPA]=v;(KPT[l.id+':'+LPA]=KPT[l.id+':'+LPA]||[]).push(v-o);kpRefresh(l);try{navigator.vibrate&&navigator.vibrate(8)}catch(e){}}
+function kpUndo(){const l=L0();if(!l)return;const T=KPT[l.id+':'+LPA]||[];if(!T.length)return;const d=T.pop();l.pn[LPA]=Math.max(0,(+l.pn[LPA]||0)-d);kpRefresh(l)}
+async function kpExact(){const l=L0();if(!l)return;lotP(l);const mp=l.pols.length>1,o=+l.pn[LPA]||0;
+  const x=await ask({title:mp?'Plantas en P'+(LPA+1):'Plantas en el lote',body:'Escribe el total exacto.',input:{label:'Plantas',value:o,mode:'numeric'},ok:'Guardar',validate:v=>/^\d+$/.test(String(v).trim())?'':'Escribe un número entero'});
+  if(x===null)return;const v=int(x);if(v===o)return;l.pn[LPA]=v;(KPT[l.id+':'+LPA]=KPT[l.id+':'+LPA]||[]).push(v-o);kpRefresh(l)}
+function kpRefresh(l){CALC=null;ASIG=null;const T=KPT[l.id+':'+LPA]||[],set=(id,h)=>{const e=$(id);if(e)e.innerHTML=h};
+  set('kpV',nf(+l.pn[LPA]||0));set('kpT',kpTape(T));set('kpHs',kpSum(l));set('kpC',contH(l));(l.pols||[]).forEach((p,i)=>set('kpP'+i,'P'+(i+1)+' · '+nf(+l.pn[i]||0)+' pl'));
+  const u=$('kpU');if(u)u.disabled=!T.length;const v=$('kpV');if(v){v.classList.remove('pop');void v.offsetWidth;v.classList.add('pop')}
+  clearTimeout(KPS);KPS=setTimeout(()=>{saveQ(l).then(flashSaved)},400);clearTimeout(KPR);KPR=setTimeout(()=>{if(isOpen('lote'))reSheet('lote')},2500)}
 function openLote(id){LID=id;LPA=0;sheet('lote',loteH,{onClose:()=>{GPS.off(lotGps);render()}});GPS.on(lotGps)}
 function lotGps(){const e=$('lotGps');if(e)e.outerHTML=gpsChip('lotGps')}
 const L0=()=>BYID.get(LID);
@@ -898,11 +951,10 @@ function loteH(){const l=L0();if(!l)return head('Lote');const c=calc(),z=zoneOf(
   const per=D.persona.filter(p=>p.activo!==false);if(per.length)h+='<div class="lbl" style="margin-top:10px">Responsable</div>'+chipsH('r',per.map(p=>[p.id,p.nom]),l.resp,'lotSet_resp');
   /* plantación */
   const PP=lotP(l),PN=l.pn,mp=PP.length>1,vA=+PN[LPA]||0;
-  h+='<div class="sech">Plantas plantadas <small>'+(mp?'P'+(LPA+1)+': '+nf(vA)+' · ':'')+'Lote: '+nf(t)+'</small></div>';
-  {const fz=Math.max(0,z.plan-c.z[l.zona].est),fc=c.meta-c.est;h+='<div class="prev" style="margin:0 0 8px"><b>Contrato: '+nf(c.est)+' de '+nf(c.meta)+' plantas · '+(fc>=0?'faltan '+nf(fc):'pasa por '+nf(-fc))+'</b><br>'+esc(z.n)+': '+nf(c.z[l.zona].est)+' de '+nf(z.plan)+' · faltan '+nf(fz)+(b&&b.recibida?'<br>En acopio de la entrega '+l.ent+': '+nf(b.t.A):'')+'</div>'}
-  if(mp)h+='<div class="mut" style="margin-bottom:6px">Elige el polígono y escribe cuántas plantas tiene; el lote suma todos.</div><div class="chips" style="margin-bottom:8px">'+PP.map((p,i)=>'<button type="button" class="chip-b'+(i===LPA?' on':'')+'" onclick="polSel('+i+')">P'+(i+1)+' · '+nf(+PN[i]||0)+' pl</button>').join('')+'</div>';
-  h+='<div class="sprow"><div class="spn"><b>'+(mp?'Plantas en P'+(LPA+1):'Plantas en el lote')+'</b><small>Total de plantas, sin separar por especie</small></div><div></div>'+
-    '<div class="stepper"><button class="w" onclick="lotPn(-10)">−10</button><button onclick="lotPn(-1)">−</button><input inputmode="numeric" value="'+vA+'" onchange="lotPnSet(this.value)" aria-label="Plantas"><button onclick="lotPn(1)">+</button><button class="w" onclick="lotPn(10)">+10</button></div></div>';
+  h+='<div class="sech">Plantas plantadas <small id="kpHs">'+kpSum(l)+'</small></div>';
+  h+='<div class="prev" id="kpC" style="margin:0 0 8px">'+contH(l)+'</div>';
+  if(mp)h+='<div class="mut" style="margin-bottom:6px">Elige el polígono y cuenta sus plantas; el lote suma todos.</div><div class="chips" style="margin-bottom:8px">'+PP.map((p,i)=>'<button type="button" id="kpP'+i+'" class="chip-b'+(i===LPA?' on':'')+'" onclick="polSel('+i+')">P'+(i+1)+' · '+nf(+PN[i]||0)+' pl</button>').join('')+'</div>';
+  h+=kpHtml(l,mp,vA);
   if(t>0){const E=SPC().filter(k=>+(l.sp||{})[k]).map(k=>spN(k)+' '+nf(l.sp[k]));if(E.length)h+='<div class="mut" style="margin-top:6px">Por especie, según lo recibido en la entrega '+l.ent+': '+E.join(' · ')+'</div>'}
   if(l.marco==='1x1')h+='<div class="prev warn" style="margin-top:8px">El marco de 1 × 1 m es para retama y tilo verde.</div>';
   if(mp){const sinP=PP.map((p,i)=>p.length>2&&!(+PN[i])?'P'+(i+1):null).filter(Boolean),sinG=PP.map((p,i)=>+PN[i]&&p.length<3?'P'+(i+1):null).filter(Boolean);
@@ -919,7 +971,7 @@ function loteH(){const l=L0();if(!l)return head('Lote');const c=calc(),z=zoneOf(
   h+='<div class="mut" style="margin-bottom:6px">'+gpsChip('lotGps')+' Camina el borde y marca cada esquina. Si el lote tiene áreas separadas, agrega un polígono para cada una.</div>';
   h+='<div class="chips" style="margin-bottom:8px">'+P.map((p,i)=>'<button type="button" class="chip-b'+(i===LPA?' on':'')+'" onclick="polSel('+i+')">P'+(i+1)+' · '+p.length+' v'+(p.length>2?' · '+nf(polyArea(ringXY(p)))+' m²':'')+' · '+nf(+l.pn[i]||0)+' pl</button>').join('')+'<button type="button" class="chip-b" onclick="polAdd()">+ Polígono</button></div>';
   if(zc)h+='<div class="prev '+zc[0]+'">'+zc[1]+'</div>';
-  h+=mapSvg({lote:l,h:220});
+  h+=mapSvg({lote:l,h:300});
   h+='<div class="ma l"><button class="btn primary sm" onclick="addVert()">'+ic('pin')+'Marcar esquina</button><button class="btn sm" onclick="delVert()" '+(act.length?'':'disabled')+'>Quitar última</button><button class="btn sm" onclick="vertCSV()">Importar CSV</button>'+(P.length>1||act.length?'<button class="btn sm" onclick="polDel()">Borrar P'+(LPA+1)+'</button>':'')+'<button class="btn sm" onclick="areaMan()">Área manual</button></div>';
   if(l.areaMan)h+='<div class="mut">Superficie ingresada a mano: '+nf(+l.areaMan)+' m².</div>';
   /* fotos */
@@ -1101,7 +1153,7 @@ function parH(){const p=BYID.get(PID),x=calc().par.find(q=>q.p===p)||{n:0,ta:0,t
   h+='<div class="fg" style="margin-top:10px">'+fld('pF','Fecha de T0',p.fecha,{type:'date',ch:"parSet('fecha',this.value)"})+'</div>';
   if(p.obj)h+='<div class="prev" style="margin-top:10px">Punto sorteado: '+Math.round(p.obj.x)+' E · '+Math.round(p.obj.y)+' N<br><span id="parNav">'+parNav()+'</span></div>';
   h+='<div class="sech">Esquinas <small>'+gpsChip('parGpsC')+'</small></div>'+E.map((e,i)=>{const v=(p.esq||[])[i];return '<div class="item"><div><b>Esquina '+(i+1)+' · '+e+'</b><div class="mut">'+(v?utm(v.x,1)+' E · '+utm(v.y,1)+' N'+(v.acc?' · ±'+v.acc+' m':''):'Sin coordenadas')+'</div></div><div class="acts"><button class="btn sm '+(v?'':'primary')+'" onclick="parEsq('+i+')">'+ic('pin')+(v?'Repetir':'Marcar')+'</button></div></div>'}).join('');
-  h+=mapSvg({parcela:p,h:200});
+  h+=mapSvg({parcela:p,h:280});
   h+='<div class="sech">Plantas medidas <small>'+x.n+'</small></div><div class="mut">Altura total, diámetro a 10 cm del suelo, estado fitosanitario y condición (Tabla 21).</div><div class="ma l"><button class="btn primary sm" onclick="medirModo()">'+ic('ruler')+'Medir plantas</button></div>';
   h+='<div class="sech">Cobertura <small>'+(x.ta+x.tb)+' de '+(2*N)+' lecturas</small></div><div class="mut">Dos transectos de 20 m sobre las diagonales desde las esquinas SO y SE; una lectura por metro.</div><div class="ma l"><button class="btn sm" onclick="transModo(\'a\')">Transecto SO→NE · '+x.ta+'/'+N+'</button><button class="btn sm" onclick="transModo(\'b\')">Transecto SE→NO · '+x.tb+'/'+N+'</button></div>';
   h+='<div class="sech">Fotos</div>'+photoGrid(fotosDe(p.id))+'<div class="ma l">'+fotoBtns({mod:'parcela',ref:p.id,cod:p.cod,zona:p.zona,mom:'T0'})+'</div>';
@@ -1399,19 +1451,47 @@ function mapSvg(o){o=o||{};const S=[],Z=GEO&&GEO.zonas||[],B=GEO&&GEO.bosque||[]
   let x0=Math.min(...S.map(p=>p[0])),x1=Math.max(...S.map(p=>p[0])),y0=Math.min(...S.map(p=>p[1])),y1=Math.max(...S.map(p=>p[1]));const pad=Math.max(15,(x1-x0+y1-y0)*.08);x0-=pad;x1+=pad;y0-=pad;y1+=pad;
   const W=600,H=o.h||300,sc=Math.min(W/(x1-x0),H/(y1-y0)),ox=(W-(x1-x0)*sc)/2,oy=(H-(y1-y0)*sc)/2,X=x=>(ox+(x-x0)*sc).toFixed(1),Y=y=>(H-oy-(y-y0)*sc).toFixed(1);
   const path=rings=>rings.map(r=>'M'+r.map(p=>X(p[0])+' '+Y(p[1])).join('L')+'Z').join('');
-  let s='<svg class="map" viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Mapa">';
+  const key=o.key||(lote?'L'+lote.id:par?'P'+par.id:'G'+H);MAPO[key]={...o,key,h:undefined};
+  let s='<svg class="map" viewBox="0 0 '+W+' '+H+'" data-tf="'+[x0,y0,ox,oy,sc,W,H].map(v=>+(+v).toFixed(6)).join(',')+'" role="img" aria-label="Mapa">';
   Z.forEach(z=>{s+='<path class="zn" d="'+path(z.rings)+'"/>'});B.forEach(b=>{s+='<path class="bq" d="'+path(b.rings)+'"/>'});
   if(!lote&&!par){Z.forEach(z=>{const c=centroid(z.rings[0]);if(c)s+='<text x="'+X(c[0])+'" y="'+Y(c[1])+'" text-anchor="middle">'+esc(zN(z.id))+'</text>'})}
   D.lote.forEach(l=>{const R=lPolsOk(l).map(ringXY);if(R.length){const on=lote&&l.id===lote.id;s+='<path class="lt1" d="'+path(R)+'"'+(on?' style="fill:rgba(240,180,41,.55);stroke-width:2.5"':'')+'/>'}});
   if(lote){const P=lote.pols||(lote.ver?[lote.ver]:[]),ai=typeof LPA==='number'?LPA:0;P.forEach((v,pi)=>{const on=pi===ai;if(v.length&&v.length<3)s+='<polyline points="'+v.map(p=>X(p.x)+','+Y(p.y)).join(' ')+'" fill="none" stroke="#b5651d" stroke-width="2"/>';
     if(v.length>2&&P.length>1&&!on){const c=centroid(ringXY(v));s+='<text x="'+X(c[0])+'" y="'+Y(c[1])+'" text-anchor="middle" style="font-weight:800">P'+(pi+1)+'</text>'}
-    v.forEach((p,i)=>{s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="'+(on?5:3)+'" fill="'+(on?'#b5651d':'#8a7a66')+'" stroke="#fff" stroke-width="1.5"/>'+(on?'<text x="'+(+X(p.x)+8)+'" y="'+(+Y(p.y)-6)+'">'+(i+1)+'</text>':'')})})}
+    v.forEach((p,i)=>{s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="'+(on?5:3)+'" fill="'+(on?'#b5651d':'#8a7a66')+'" stroke="#fff" stroke-width="1.5"/>'+(on?lab(X(p.x),Y(p.y),i+1):'')})})}
   if(o.censo!==false&&!lote&&!par)D.censo.forEach(p=>{if(p.x)s+='<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="2.5" fill="'+({'1':'#2f8a5f','2':'#8aa63a','3':'#d98a1c','4':'#8a3a26','F':'#6f675f','R':'#2a7fa8'}[p.cl])+'"/>'});
   D.parcela.forEach(p=>{const e=(p.esq||[]).filter(Boolean);if(e.length>2)s+='<path class="pc" d="'+path([orderRing(e.map(v=>[v.x,v.y]))])+'"/>';else if(p.obj)s+='<rect class="pc" x="'+X(p.obj.x)+'" y="'+Y(p.obj.y+CFG.parcelas.largo)+'" width="'+(CFG.parcelas.ancho*sc).toFixed(1)+'" height="'+(CFG.parcelas.largo*sc).toFixed(1)+'" stroke-dasharray="4 3"/>'});
-  if(par)(par.esq||[]).forEach((v,i)=>{if(v)s+='<circle cx="'+X(v.x)+'" cy="'+Y(v.y)+'" r="5" fill="#2a7fa8" stroke="#fff" stroke-width="1.5"/><text x="'+(+X(v.x)+8)+'" y="'+(+Y(v.y)-6)+'">'+(i+1)+'</text>'});
-  if(g&&g.x>=x0&&g.x<=x1&&g.y>=y0&&g.y<=y1)s+='<circle cx="'+X(g.x)+'" cy="'+Y(g.y)+'" r="'+Math.max(6,g.acc*sc).toFixed(1)+'" fill="rgba(10,132,255,.15)"/><circle cx="'+X(g.x)+'" cy="'+Y(g.y)+'" r="6" fill="#0a84ff" stroke="#fff" stroke-width="2"/>';
-  const bar=[10,20,50,100,200].find(m=>m*sc>60)||200;s+='<g><rect x="12" y="'+(H-22)+'" width="'+(bar*sc).toFixed(1)+'" height="5" fill="#1f2a24"/><text x="12" y="'+(H-28)+'">'+bar+' m</text></g>';
-  return s+'</svg>'}
+  if(par)(par.esq||[]).forEach((v,i)=>{if(v)s+='<circle cx="'+X(v.x)+'" cy="'+Y(v.y)+'" r="5" fill="#2a7fa8" stroke="#fff" stroke-width="1.5"/>'+lab(X(v.x),Y(v.y),i+1)});
+  if(g&&g.x>=x0&&g.x<=x1&&g.y>=y0&&g.y<=y1)s+='<circle cx="'+X(g.x)+'" cy="'+Y(g.y)+'" r="'+Math.max(6,g.acc*sc).toFixed(1)+'" class="acc" fill="rgba(10,132,255,.15)"/><circle cx="'+X(g.x)+'" cy="'+Y(g.y)+'" r="6" fill="#0a84ff" stroke="#fff" stroke-width="2"/>';
+  return '<div class="mapw" data-k="'+esc(key)+'">'+s+'</svg><div class="mapc"><button type="button" aria-label="Acercar" onclick="mapBtn(this,1.6)">+</button><button type="button" aria-label="Alejar" onclick="mapBtn(this,0.625)">−</button><button type="button" aria-label="Ver todo" onclick="mapFit(this)">'+ic('fit')+'</button>'+(o.big?'':'<button type="button" aria-label="Pantalla completa" class="mbig" onclick="mapBig(this)">'+ic('expand')+'</button>')+'</div><div class="mapsc"><span></span><i></i></div></div>'}
+const lab=(x,y,t)=>'<text class="lab" x="'+(+x+8)+'" y="'+(+y-6)+'" style="transform-origin:'+x+'px '+y+'px">'+t+'</text>';
+/* ---------- Zoom y desplazamiento del mapa: un dedo mueve (con zoom), dos dedos acercan, doble toque acerca ---------- */
+const MAPV={},MAPO={};
+function mapTf(svg){const a=svg.dataset.tf.split(',').map(Number);return {x0:a[0],y0:a[1],ox:a[2],oy:a[3],sc:a[4],W:a[5],H:a[6]}}
+function mapApply(w){const svg=w.querySelector('svg.map');if(!svg)return;const t=mapTf(svg),k=w.dataset.k,v=MAPV[k]||{s:1},s=Math.max(1,Math.min(80,v.s||1)),vw=t.W/s,vh=t.H/s;
+  let cx=t.W/2,cy=t.H/2;if(s>1.001&&v.wx!=null){cx=t.ox+(v.wx-t.x0)*t.sc;cy=t.H-t.oy-(v.wy-t.y0)*t.sc;cx=Math.min(t.W-vw/2,Math.max(vw/2,cx));cy=Math.min(t.H-vh/2,Math.max(vh/2,cy))}
+  svg.setAttribute('viewBox',(cx-vw/2).toFixed(3)+' '+(cy-vh/2).toFixed(3)+' '+vw.toFixed(3)+' '+vh.toFixed(3));svg.style.setProperty('--k',(1/s).toFixed(5));svg.style.touchAction=s>1.001?'none':'pan-y';w.classList.toggle('zoom',s>1.001);
+  MAPV[k]={s,wx:t.x0+(cx-t.ox)/t.sc,wy:t.y0+(t.H-t.oy-cy)/t.sc};
+  const pxm=t.sc*s*(svg.clientWidth||t.W)/t.W,bar=[1,2,5,10,20,50,100,200,500,1000].find(m=>m*pxm>=48)||1000,e=w.querySelector('.mapsc');if(e){e.querySelector('i').style.width=Math.round(bar*pxm)+'px';e.querySelector('span').textContent=bar+' m'}}
+function mapZoomAt(w,f,px,py){const svg=w.querySelector('svg.map'),vb=svg.viewBox.baseVal,t=mapTf(svg),k=w.dataset.k,v=MAPV[k]||{s:1},s0=v.s||1,s1=Math.max(1,Math.min(80,s0*f)),ff=s1/s0,cx=vb.x+vb.width/2,cy=vb.y+vb.height/2;
+  if(px==null){px=cx;py=cy}const nx=px+(cx-px)/ff,ny=py+(cy-py)/ff;MAPV[k]={s:s1,wx:t.x0+(nx-t.ox)/t.sc,wy:t.y0+(t.H-t.oy-ny)/t.sc};mapApply(w)}
+function mapPanBy(w,dx,dy){const svg=w.querySelector('svg.map'),vb=svg.viewBox.baseVal,t=mapTf(svg),k=w.dataset.k,v=MAPV[k]||{s:1},nx=vb.x+vb.width/2-dx,ny=vb.y+vb.height/2-dy;
+  MAPV[k]={s:v.s||1,wx:t.x0+(nx-t.ox)/t.sc,wy:t.y0+(t.H-t.oy-ny)/t.sc};mapApply(w)}
+function mapPt(svg,x,y){const p=svg.createSVGPoint();p.x=x;p.y=y;return p.matrixTransform(svg.getScreenCTM().inverse())}
+const mapBtn=(b,f)=>mapZoomAt(b.closest('.mapw'),f);
+function mapFit(b){const w=b.closest('.mapw');MAPV[w.dataset.k]={s:1};mapApply(w)}
+function mapBig(b){const w=b.closest('.mapw'),k=w.dataset.k,o=MAPO[k];if(!o)return;const H=Math.round(600*Math.max(1,(innerHeight*.66)/Math.min(innerWidth,600)));
+  sheet('mapa',()=>head('Mapa')+mapSvg({...o,key:k,h:H,big:1})+'<div class="mut" style="margin-top:8px">Dos dedos para acercar o alejar, un dedo para moverte cuando hay zoom, doble toque para acercar.</div>')}
+function mapInit(w){if(w._mi)return;w._mi=1;const svg=w.querySelector('svg.map');if(!svg)return;mapApply(w);
+  const P=new Map();let pin=null,tap={t:0,x:0,y:0},mv=0;
+  svg.addEventListener('pointerdown',e=>{try{svg.setPointerCapture(e.pointerId)}catch(_){}P.set(e.pointerId,{x:e.clientX,y:e.clientY});mv=0;if(P.size===2){const[a,b]=[...P.values()];pin=Math.hypot(a.x-b.x,a.y-b.y)}});
+  svg.addEventListener('pointermove',e=>{if(!P.has(e.pointerId))return;const pr=P.get(e.pointerId),cu={x:e.clientX,y:e.clientY};P.set(e.pointerId,cu);
+    if(P.size===2&&pin){const[a,b]=[...P.values()],d=Math.hypot(a.x-b.x,a.y-b.y),m=mapPt(svg,(a.x+b.x)/2,(a.y+b.y)/2);if(d>0)mapZoomAt(w,d/pin,m.x,m.y);pin=d;mv+=99;e.preventDefault();return}
+    if(P.size===1&&(MAPV[w.dataset.k]||{s:1}).s>1.001){const r=svg.getBoundingClientRect(),q=svg.viewBox.baseVal.width/r.width;mapPanBy(w,(cu.x-pr.x)*q,(cu.y-pr.y)*q);mv+=Math.abs(cu.x-pr.x)+Math.abs(cu.y-pr.y);e.preventDefault()}});
+  const up=e=>{const was=P.has(e.pointerId);P.delete(e.pointerId);if(P.size<2)pin=null;if(!was||e.type!=='pointerup'||mv>12||P.size)return;
+    const now=Date.now();if(now-tap.t<320&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<30){const m=mapPt(svg,e.clientX,e.clientY);mapZoomAt(w,2,m.x,m.y);tap.t=0}else tap={t:now,x:e.clientX,y:e.clientY}};
+  svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+  svg.addEventListener('wheel',e=>{e.preventDefault();const m=mapPt(svg,e.clientX,e.clientY);mapZoomAt(w,e.deltaY<0?1.25:0.8,m.x,m.y)},{passive:false})}
 
 /* ---------- Firmas ---------- */
 const sigH=(id,label,cur)=>'<div class="field full"><label>'+label+'</label>'+(cur?'<img class="sigimg" src="'+cur+'" alt="Firma registrada"><div class="ma l" style="margin-top:6px"><button type="button" class="btn sm" onclick="sigReset(\''+id+'\')">Firmar de nuevo</button></div>':'<canvas class="sig" id="'+id+'" data-sig="1"></canvas><div class="ma l" style="margin-top:6px"><button type="button" class="btn sm" onclick="sigClear(\''+id+'\')">Borrar</button>'+(id==='fV'||id==='fC'?'<button type="button" class="btn sm primary" onclick="sigSave(\''+id+'\')">Guardar firma</button>':'')+'</div>')+'</div>';
@@ -1424,7 +1504,7 @@ function sigClear(id){const cv=$(id);if(!cv)return;cv.getContext('2d').clearRect
 function sigData(id){const cv=$(id);if(!cv||!cv._drawn)return '';const o=document.createElement('canvas'),s=Math.min(1,600/cv.width);o.width=cv.width*s;o.height=cv.height*s;const x=o.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,o.width,o.height);x.drawImage(cv,0,0,o.width,o.height);return o.toDataURL('image/png')}
 function sigSave(id){const d=sigData(id);if(!d)return toast('Firma vacía',true);const a=ENT();a[id]=d;entSave(true);toast('Firma guardada')}
 function sigReset(id){if(id==='epS'){EP.firma='';reSheet('epp');return}const a=ENT();a[id]='';entSave(true)}
-function afterRender(el){if(!el)return;hydrate(el);el.querySelectorAll('canvas[data-sig]').forEach(sigInit)}
+function afterRender(el){if(!el)return;hydrate(el);el.querySelectorAll('canvas[data-sig]').forEach(sigInit);el.querySelectorAll('.mapw').forEach(mapInit)}
 
 /* ====== Avance: panel del establecimiento, mapa, calendario y lista del entregable ====== */
 function renderAv(){const c=calc(),P=CFG.proyecto;let h='';
